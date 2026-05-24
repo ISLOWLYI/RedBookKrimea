@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Красная книга Республики Крым - Веб-ГИС</title>
+    
+    <!-- Подключение Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Настройка конфигурации Tailwind для кастомных цветов -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        status0: '#8B0000', // Вероятно исчезнувшие
+                        status1: '#DC2626', // Под угрозой
+                        status2: '#EA580C', // Сокращающиеся
+                        status3: '#CA8A04', // Редкие
+                        status4: '#EAB308', // Неопределенные
+                        status5: '#16A34A', // Восстанавливающиеся
+                        crimea: '#1e3a8a'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <!-- Custom Styles -->
+    <link rel="stylesheet" href="css/styles.css">
+    
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Auth Manager -->
+    <script src="js/auth.js"></script>
+</head>
+<body class="bg-gray-100 h-screen w-screen overflow-hidden flex flex-col md:flex-row">
+    <!-- Контейнер авторизации -->
+    <div id="auth-container" class="fixed inset-0 bg-gradient-to-br from-emerald-900 via-teal-800 to-cyan-900 flex items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-8 transform transition-all duration-300">
+            <div class="text-center mb-8">
+                <div class="text-5xl mb-4">🌿</div>
+                <h2 class="text-3xl font-bold text-gray-800 mb-2">Красная книга Крыма</h2>
+                <p id="form-title" class="text-gray-600">Вход в систему</p>
+            </div>
+            
+            <!-- Форма входа -->
+            <div id="login-form">
+                <form onsubmit="authManager.handleLogin(event)" class="space-y-5">
+                    <div>
+                        <label for="login-username" class="block text-sm font-medium text-gray-700 mb-2">Логин</label>
+                        <input type="text" id="login-username" required placeholder="Введите логин" 
+                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all outline-none">
+                    </div>
+                    <div>
+                        <label for="login-password" class="block text-sm font-medium text-gray-700 mb-2">Пароль</label>
+                        <input type="password" id="login-password" required placeholder="Введите пароль" 
+                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all outline-none">
+                    </div>
+                    <div id="login-error" class="text-red-600 text-sm bg-red-50 p-3 rounded-lg hidden"></div>
+                    <button type="submit" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold py-3 px-4 rounded-lg transition-all duration-200 transform hover:scale-[1.02] shadow-lg">
+                        Войти
+                    </button>
+                </form>
+                <p class="text-center mt-6 text-gray-600">
+                    Нет аккаунта? 
+                    <a href="#" onclick="authManager.toggleForm('register'); return false;" class="text-emerald-600 hover:text-emerald-700 font-medium underline">Зарегистрироваться</a>
+                </p>
+                <div class="mt-4 p-3 bg-gray-50 rounded-lg">
+                    <p class="text-center text-xs text-gray-500">Тестовый вход: <span class="font-mono bg-gray-200 px-2 py-1 rounded">admin</span> / <span class="font-mono bg-gray-200 px-2 py-1 rounded">admin</span></p>
+                </div>
+            </div>
+            
+            <!-- Форма регистрации -->
+            <div id="register-form" style="display: none;">
+                <form onsubmit="authManager.handleRegister(event)" class="space-y-4">
+                    <div>
+                        <label for="register-username" class="block text-sm font-medium text-gray-700 mb-2">Логин</label>
+                        <input type="text" id="register-username" required placeholder="Придумайте логин" minlength="3" 
+                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all outline-none">
+                    </div>
+                    <div>
+                        <label for="register-email" class="block text-sm font-medium text-gray-700 mb-2">Email</label>
+                        <input type="email" id="register-email" required placeholder="example@mail.com" 
+                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all outline-none">
+                    </div>
+                    <div>
+                        <label for="register-password" class="block text-sm font-medium text-gray-700 mb-2">Пароль</label>
+                        <input type="password" id="register-password" required placeholder="Придумайте пароль" minlength="6" 
+                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all outline-none">
+                    </div>
+                    <div>
+                        <label for="register-confirm-password" class="block text-sm font-medium text-gray-700 mb-2">Подтверждение пароля</label>
+                        <input type="password" id="register-confirm-password" required placeholder="Повторите пароль" 
+                               class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all outline-none">
+                    </div>
+                    <div id="register-error" class="text-red-600 text-sm bg-red-50 p-3 rounded-lg hidden"></div>
+                    <button type="submit" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold py-3 px-4 rounded-lg transition-all duration-200 transform hover:scale-[1.02] shadow-lg">
+                        Зарегистрироваться
+                    </button>
+                </form>
+                <p class="text-center mt-6 text-gray-600">
+                    Уже есть аккаунт? 
+                    <a href="#" onclick="authManager.toggleForm('login'); return false;" class="text-emerald-600 hover:text-emerald-700 font-medium underline">Войти</a>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Основное приложение -->
+    <div id="app-content" class="flex flex-col md:flex-row w-full h-full" style="display: none;">
+        <!-- Боковая панель -->
+        <aside class="bg-white shadow-xl z-10 w-full md:w-96 flex flex-col h-full">
+            <div class="sidebar-header p-6 bg-gradient-to-r from-emerald-700 to-teal-700 text-white">
+                <h1 class="text-2xl font-bold">🌿 Красная книга</h1>
+                <p class="text-emerald-100 text-sm mt-1">Республики Крым</p>
+            </div>
+            
+            <!-- Информация о пользователе -->
+            <div id="user-info" class="bg-gray-50 border-b border-gray-200 px-6 py-4 flex justify-between items-center" style="display: none;">
+                <span class="text-gray-700 font-medium">👤 <span id="username-display" class="font-semibold">Пользователь</span></span>
+                <button onclick="authManager.handleLogout()" class="bg-red-500 hover:bg-red-600 text-white text-sm px-4 py-2 rounded-lg transition-colors duration-200">Выход</button>
+            </div>
+            
+            <!-- Поиск -->
+            <div class="p-4 border-b border-gray-200">
+                <div class="relative">
+                    <input type="text" 
+                           id="search-input" 
+                           oninput="searchPlants()"
+                           placeholder="Поиск растений..."
+                           class="w-full pl-10 pr-4 py-3 bg-gray-50 border border-gray-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all outline-none text-gray-700 placeholder-gray-400">
+                    <svg class="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                </div>
+            </div>
+            
+            <!-- Список растений -->
+            <div class="plants-list flex-1 overflow-y-auto custom-scroll p-2" id="plants-list">
+                <div class="flex items-center justify-center h-32 text-gray-500">
+                    <div class="animate-pulse">Загрузка растений...</div>
+                </div>
+            </div>
+        </aside>
+        
+        <!-- Карта -->
+        <main class="flex-1 relative">
+            <div id="map" class="w-full h-full"></div>
+            
+            <!-- Панель координат -->
+            <div id="coords-panel" class="absolute top-4 left-1/2 transform -translate-x-1/2 bg-white/95 backdrop-blur-sm shadow-lg rounded-xl px-6 py-3 z-[1000] hidden transition-all duration-300">
+                <div class="flex items-center space-x-4 text-sm">
+                    <div class="flex items-center space-x-2">
+                        <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                        </svg>
+                        <span class="text-gray-600">Широта:</span>
+                        <span id="lat-value" class="font-mono font-semibold text-gray-800">0.0000</span>
+                    </div>
+                    <div class="h-4 w-px bg-gray-300"></div>
+                    <div class="flex items-center space-x-2">
+                        <span class="text-gray-600">Долгота:</span>
+                        <span id="lng-value" class="font-mono font-semibold text-gray-800">0.0000</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Легенда -->
+            <div class="absolute bottom-6 right-6 bg-white/95 backdrop-blur-sm shadow-xl rounded-xl p-4 z-[1000] max-w-xs">
+                <h4 class="font-semibold text-gray-800 mb-3 flex items-center">
+                    <svg class="w-5 h-5 mr-2 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path>
+                    </svg>
+                    Природоохранный статус
+                </h4>
+                <div id="legend-content" class="space-y-2">
+                    <!-- Заполняется через JS -->
+                </div>
+            </div>
+        </main>
+    </div>
+    
+    <!-- Модальное окно -->
+    <div id="modal-overlay" onclick="closeModal(event)" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-[2000] flex items-center justify-center p-4 hidden">
+        <div onclick="event.stopPropagation()" class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden transform transition-all">
+            <div class="bg-gradient-to-r from-emerald-700 to-teal-700 px-6 py-4 flex justify-between items-center">
+                <h2 id="modal-title" class="text-xl font-bold text-white">Информация о растении</h2>
+                <button onclick="closeModal()" class="text-white/80 hover:text-white transition-colors text-3xl leading-none">&times;</button>
+            </div>
+            <div id="modal-body" class="p-6 overflow-y-auto max-h-[calc(90vh-80px)]">
+                <!-- Заполняется через JS -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- Основной скрипт приложения -->
+    <script>
+        // Глобальные переменные
+        let map;
+        let plantsLayer = L.layerGroup();
+        let areasLayer = L.layerGroup();
+        let allPlants = [];
+        let statuses = {};
+        let currentUser = null;
+        
+        // Цвета для категорий статуса
+        const statusColors = {
+            0: '#8B0000', // Вероятно исчезнувшие
+            1: '#DC143C', // Под угрозой исчезновения
+            2: '#FF8C00', // Сокращающиеся
+            3: '#FFD700', // Редкие
+            4: '#FFFF99', // Неопределённые
+            5: '#32CD32'  // Восстанавливающиеся
+        };
+        
+        const statusNames = {
+            0: 'Вероятно исчезнувшие',
+            1: 'Под угрозой исчезновения',
+            2: 'Сокращающиеся',
+            3: 'Редкие',
+            4: 'Неопределённые',
+            5: 'Восстанавливающиеся'
+        };
+        
+        // Инициализация после загрузки DOM
+        document.addEventListener('DOMContentLoaded', () => {
+            window.authManager = new AuthManager();
+            
+            // Переопределяем метод showApp для инициализации карты и данных
+            const originalShowApp = window.authManager.showApp;
+            window.authManager.showApp = function() {
+                originalShowApp.call(this);
+                initMap();
+                loadStatuses();
+                loadPlants();
+            };
+        });
+        
+        // Глобальные переменные
+        let map;
+        let plantsLayer = L.layerGroup();
+        let areasLayer = L.layerGroup();
+        let currentUser = null;
+        
+        // Инициализация после авторизации
+        function initMap() {
+            // Координаты центра Крыма
+            const crimeaCenter = [44.9572, 34.1108];
+            
+            map = L.map('map').setView(crimeaCenter, 9);
+            
+            // Добавляем слой OpenStreetMap
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+                maxZoom: 18
+            }).addTo(map);
+            
+            // Добавляем слои для растений и ареалов
+            plantsLayer.addTo(map);
+            areasLayer.addTo(map);
+            
+            // Обработчик клика по карте для отображения координат
+            map.on('click', function(e) {
+                showCoordinates(e.latlng.lat, e.latlng.lng);
+            });
+        }
+        
+        // Отображение координат при клике
+        function showCoordinates(lat, lng) {
+            const coordsPanel = document.getElementById('coords-panel');
+            const latValue = document.getElementById('lat-value');
+            const lngValue = document.getElementById('lng-value');
+            
+            latValue.textContent = lat.toFixed(4);
+            lngValue.textContent = lng.toFixed(4);
+            
+            coordsPanel.classList.remove('hidden');
+            
+            // Скрываем панель через 5 секунд
+            setTimeout(() => {
+                coordsPanel.classList.add('hidden');
+            }, 5000);
+        }
+        
+        // Загрузка категорий статуса
+        async function loadStatuses() {
+            try {
+                const response = await fetch('http://localhost:8000/server/api/plants.php?action=statuses');
+                const data = await response.json();
+                
+                if (data.success) {
+                    statuses = data.statuses;
+                    updateLegend(statuses);
+                }
+            } catch (error) {
+                console.error('Ошибка загрузки статусов:', error);
+                // Используем дефолтные значения
+                updateLegend(null);
+            }
+        }
+        
+        // Обновление легенды
+        function updateLegend(statusData) {
+            const legendContent = document.getElementById('legend-content');
+            const statusesToUse = statusData || statusNames;
+            
+            let html = '';
+            for (const [id, name] of Object.entries(statusesToUse)) {
+                const color = statusColors[id] || '#ccc';
+                const statusName = typeof name === 'object' ? name.name : name;
+                html += `
+                    <div class="flex items-center space-x-3 p-2 rounded-lg hover:bg-gray-50 transition-colors">
+                        <div class="w-4 h-4 rounded-full flex-shrink-0" style="background-color: ${color};"></div>
+                        <span class="text-sm text-gray-700">${statusName}</span>
+                    </div>
+                `;
+            }
+            legendContent.innerHTML = html;
+        }
+        
+        // Загрузка растений
+        async function loadPlants() {
+            try {
+                const response = await fetch('http://localhost:8000/server/api/plants.php?action=list');
+                const data = await response.json();
+                
+                if (data.success) {
+                    allPlants = data.plants;
+                    displayPlants(allPlants);
+                    displayAreas(allPlants);
+                } else {
+                    document.getElementById('plants-list').innerHTML = `
+                        <div class="flex items-center justify-center h-32 text-red-600 bg-red-50 rounded-lg mx-2">
+                            Ошибка: ${data.error}
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                console.error('Ошибка загрузки растений:', error);
+                document.getElementById('plants-list').innerHTML = `
+                    <div class="flex items-center justify-center h-32 text-orange-600 bg-orange-50 rounded-lg mx-2">
+                        Ошибка соединения с сервером
+                    </div>
+                `;
+            }
+        }
+        
+        // Отображение списка растений
+        function displayPlants(plants) {
+            const plantsList = document.getElementById('plants-list');
+            
+            if (plants.length === 0) {
+                plantsList.innerHTML = `
+                    <div class="flex items-center justify-center h-32 text-gray-500">
+                        Растения не найдены
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = '';
+            plants.forEach(plant => {
+                const statusColor = statusColors[plant.status_id] || '#ccc';
+                const statusName = statusNames[plant.status_id] || 'Неизвестный статус';
+                
+                html += `
+                    <div class="plant-card mb-2 p-4 bg-white rounded-xl border border-gray-200 hover:border-emerald-400 hover:shadow-lg transition-all duration-200 cursor-pointer group" 
+                         onclick="showPlantDetails(${plant.id})">
+                        <div class="flex items-start space-x-3">
+                            <div class="w-1 self-stretch rounded-full flex-shrink-0" style="background-color: ${statusColor};"></div>
+                            <div class="flex-1 min-w-0">
+                                <h3 class="font-semibold text-gray-800 group-hover:text-emerald-700 transition-colors">${plant.ru_name}</h3>
+                                <p class="text-sm text-gray-500 italic mt-1">${plant.latin_name}</p>
+                                <span class="inline-block mt-2 px-3 py-1 rounded-full text-xs font-medium text-white" style="background-color: ${statusColor};">
+                                    ${statusName}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            plantsList.innerHTML = html;
+        }
+        
+        // Отображение ареалов на карте
+        function displayAreas(plants) {
+            areasLayer.clearLayers();
+            
+            plants.forEach(plant => {
+                if (plant.areas && plant.areas.length > 0) {
+                    const statusColor = statusColors[plant.status_id] || '#3388ff';
+                    
+                    plant.areas.forEach(area => {
+                        if (area.geom) {
+                            const geoJSON = JSON.parse(area.geom);
+                            
+                            const layer = L.geoJSON(geoJSON, {
+                                style: {
+                                    color: statusColor,
+                                    weight: 2,
+                                    opacity: 0.8,
+                                    fillOpacity: 0.3
+                                }
+                            });
+                            
+                            layer.bindPopup(`<b>${plant.ru_name}</b><br>${plant.latin_name}`);
+                            areasLayer.addLayer(layer);
+                        }
+                    });
+                }
+            });
+        }
+        
+        // Поиск растений
+        function searchPlants() {
+            const query = document.getElementById('search-input').value.toLowerCase().trim();
+            
+            if (query.length === 0) {
+                displayPlants(allPlants);
+                return;
+            }
+            
+            const filtered = allPlants.filter(plant => {
+                return plant.ru_name.toLowerCase().includes(query) || 
+                       plant.latin_name.toLowerCase().includes(query);
+            });
+            
+            displayPlants(filtered);
+        }
+        
+        // Показ деталей растения
+        async function showPlantDetails(plantId) {
+            try {
+                const response = await fetch(`http://localhost:8000/server/api/plants.php?action=get&id=${plantId}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    const plant = data.plant;
+                    const statusColor = statusColors[plant.status_id] || '#ccc';
+                    const statusName = statusNames[plant.status_id] || 'Неизвестный статус';
+                    
+                    const modalBody = document.getElementById('modal-body');
+                    const imageUrl = plant.image_url && plant.image_url !== 'placeholder.svg' 
+                        ? plant.image_url 
+                        : '../assets/images/placeholder.svg';
+                    
+                    modalBody.innerHTML = `
+                        <div class="space-y-6">
+                            <img src="${imageUrl}" alt="${plant.ru_name}" 
+                                 class="w-full h-64 object-cover rounded-xl shadow-lg"
+                                 onerror="this.src='../assets/images/placeholder.svg'">
+                            
+                            <div>
+                                <h3 class="text-2xl font-bold text-gray-800">${plant.ru_name}</h3>
+                                <p class="text-lg text-emerald-600 italic mt-1">${plant.latin_name}</p>
+                                
+                                ${plant.family ? `<p class="mt-3 text-gray-600"><strong class="text-gray-800">Семейство:</strong> ${plant.family}</p>` : ''}
+                                
+                                <div class="mt-4 p-4 bg-gray-50 rounded-xl">
+                                    <h4 class="font-semibold text-gray-700 mb-2">Описание</h4>
+                                    <p class="text-gray-600 leading-relaxed">${plant.description || 'Описание отсутствует'}</p>
+                                </div>
+                                
+                                <div class="mt-4 p-4 rounded-xl" style="background-color: ${statusColor}20;">
+                                    <div class="flex items-center space-x-3">
+                                        <div class="w-4 h-4 rounded-full" style="background-color: ${statusColor};"></div>
+                                        <span class="font-semibold" style="color: ${statusColor};">${statusName}</span>
+                                    </div>
+                                </div>
+                                
+                                ${plant.areas && plant.areas.length > 0 ? `
+                                    <div class="mt-4">
+                                        <h4 class="font-semibold text-gray-700 mb-2">Ареалы произрастания:</h4>
+                                        <div class="flex flex-wrap gap-2">
+                                            ${plant.areas.map(area => `
+                                                <span class="px-3 py-1 bg-emerald-100 text-emerald-700 rounded-full text-sm">
+                                                    ${area.area_name}
+                                                </span>
+                                            `).join('')}
+                                        </div>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        </div>
+                    `;
+                    
+                    document.getElementById('modal-title').textContent = plant.ru_name;
+                    document.getElementById('modal-overlay').classList.remove('hidden');
+                }
+            } catch (error) {
+                console.error('Ошибка загрузки деталей:', error);
+                alert('Ошибка загрузки информации о растении');
+            }
+        }
+        
+        // Закрытие модального окна
+        function closeModal(event) {
+            if (!event || event.target === document.getElementById('modal-overlay')) {
+                document.getElementById('modal-overlay').classList.add('hidden');
+            }
+        }
+        
+        // Закрытие по Escape
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closeModal();
+            }
+        });
+    </script>
+</body>
+</html>
