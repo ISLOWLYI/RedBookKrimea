@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Красная книга Республики Крым - Веб-ГИС (Демо)</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" 
+          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" 
+          crossorigin=""/>
+    
+    <!-- Основные стили -->
+    <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+    <!-- Основное приложение (демо без авторизации) -->
+    <div class="app-container">
+        <!-- Боковая панель -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <h1>🌿 Красная книга</h1>
+                <p>Республики Крым (Демо)</p>
+            </div>
+            
+            <!-- Поиск -->
+            <div class="search-container">
+                <input type="text" 
+                       class="search-input" 
+                       id="search-input" 
+                       placeholder="Поиск растений..."
+                       oninput="searchPlants()">
+            </div>
+            
+            <!-- Список растений -->
+            <div class="plants-list" id="plants-list">
+                <!-- Заполняется через JS -->
+            </div>
+        </aside>
+        
+        <!-- Карта -->
+        <main class="map-container">
+            <div id="map"></div>
+            
+            <!-- Панель координат -->
+            <div class="coords-panel" id="coords-panel">
+                Широта: <span id="lat-value">0.0000</span> | 
+                Долгота: <span id="lng-value">0.0000</span>
+            </div>
+            
+            <!-- Легенда -->
+            <div class="legend">
+                <h4>📊 Природоохранный статус</h4>
+                <div id="legend-content">
+                    <!-- Заполняется через JS -->
+                </div>
+            </div>
+        </main>
+    </div>
+    
+    <!-- Модальное окно -->
+    <div class="modal-overlay" id="modal-overlay" onclick="closeModal(event)">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h2 id="modal-title">Информация о растении</h2>
+                <button class="modal-close" onclick="closeModal()">&times;</button>
+            </div>
+            <div class="modal-body" id="modal-body">
+                <!-- Заполняется через JS -->
+            </div>
+        </div>
+    </div>
+    
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" 
+            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" 
+            crossorigin=""></script>
+    
+    <!-- Основной скрипт приложения с демо-данными -->
+    <script>
+        // Глобальные переменные
+        let map;
+        let plantsLayer = L.layerGroup();
+        let areasLayer = L.layerGroup();
+        let allPlants = [];
+        
+        // Цвета для категорий статуса
+        const statusColors = {
+            0: '#8B0000', // Вероятно исчезнувшие
+            1: '#DC143C', // Под угрозой исчезновения
+            2: '#FF8C00', // Сокращающиеся
+            3: '#FFD700', // Редкие
+            4: '#FFFF99', // Неопределённые
+            5: '#32CD32'  // Восстанавливающиеся
+        };
+        
+        const statusNames = {
+            0: 'Вероятно исчезнувшие',
+            1: 'Под угрозой исчезновения',
+            2: 'Сокращающиеся',
+            3: 'Редкие',
+            4: 'Неопределённые',
+            5: 'Восстанавливающиеся'
+        };
+        
+        // Демо-данные растений
+        const demoPlants = [
+            {
+                id: 1,
+                latin_name: 'Paeonia taurica',
+                ru_name: 'Пион крымский',
+                family: 'Пионовые',
+                status_id: 1,
+                description: 'Эндемичный вид Крыма. Многолетнее травянистое растение высотой до 1 м. Цветки крупные, розовые, диаметром до 15 см. Цветёт в мае-июне. Произрастает на горных склонах и в лесах.',
+                image_url: '',
+                areas: [
+                    { geom: JSON.stringify({
+                        type: 'Polygon',
+                        coordinates: [[[34.0, 44.5], [34.5, 44.5], [34.5, 44.8], [34.0, 44.8], [34.0, 44.5]]]
+                    })}
+                ]
+            },
+            {
+                id: 2,
+                latin_name: 'Corydalis maeonis',
+                ru_name: 'Хохлатка мэотийская',
+                family: 'Маковые',
+                status_id: 2,
+                description: 'Редкий эндемичный вид. Однолетнее растение высотой 10-30 см. Цветки желтые, собраны в кисти. Цветёт в марте-апреле. Встречается на скалистых участках.',
+                image_url: '',
+                areas: [
+                    { geom: JSON.stringify({
+                        type: 'Point',
+                        coordinates: [34.2, 44.6]
+                    })}
+                ]
+            },
+            {
+                id: 3,
+                latin_name: 'Iris pumila',
+                ru_name: 'Ирис карликовый',
+                family: 'Ирисовые',
+                status_id: 3,
+                description: 'Многолетнее травянистое растение высотой до 20 см. Цветки синие или фиолетовые. Цветёт в апреле-мае. Произрастает в степях и на каменистых склонах.',
+                image_url: '',
+                areas: [
+                    { geom: JSON.stringify({
+                        type: 'Polygon',
+                        coordinates: [[[33.5, 45.0], [34.0, 45.0], [34.0, 45.3], [33.5, 45.3], [33.5, 45.0]]]
+                    })}
+                ]
+            },
+            {
+                id: 4,
+                latin_name: 'Fritillaria montana',
+                ru_name: 'Рябчик горный',
+                family: 'Лилейные',
+                status_id: 0,
+                description: 'Вероятно исчезнувший вид. Луковичное многолетнее растение. Цветки колокольчатые, пурпурные. Цветёт в апреле. Последнее наблюдение было более 50 лет назад.',
+                image_url: '',
+                areas: []
+            }
+        ];
+        
+        // Инициализация после загрузки страницы
+        document.addEventListener('DOMContentLoaded', function() {
+            initMap();
+            updateLegend();
+            loadPlants();
+        });
+        
+        // Инициализация карты
+        function initMap() {
+            const crimeaCenter = [44.9572, 34.1108];
+            map = L.map('map').setView(crimeaCenter, 9);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+                maxZoom: 18
+            }).addTo(map);
+            
+            plantsLayer.addTo(map);
+            areasLayer.addTo(map);
+            
+            map.on('click', function(e) {
+                showCoordinates(e.latlng.lat, e.latlng.lng);
+            });
+        }
+        
+        // Отображение координат при клике
+        function showCoordinates(lat, lng) {
+            const coordsPanel = document.getElementById('coords-panel');
+            const latValue = document.getElementById('lat-value');
+            const lngValue = document.getElementById('lng-value');
+            
+            latValue.textContent = lat.toFixed(4);
+            lngValue.textContent = lng.toFixed(4);
+            
+            coordsPanel.classList.add('active');
+            
+            setTimeout(() => {
+                coordsPanel.classList.remove('active');
+            }, 5000);
+        }
+        
+        // Обновление легенды
+        function updateLegend() {
+            const legendContent = document.getElementById('legend-content');
+            let html = '';
+            
+            for (const [id, name] of Object.entries(statusNames)) {
+                const color = statusColors[id] || '#ccc';
+                html += `
+                    <div class="legend-item">
+                        <div class="legend-color" style="background-color: ${color};"></div>
+                        <span>${name}</span>
+                    </div>
+                `;
+            }
+            legendContent.innerHTML = html;
+        }
+        
+        // Загрузка растений (демо)
+        function loadPlants() {
+            allPlants = demoPlants;
+            displayPlants(allPlants);
+            displayAreas(allPlants);
+        }
+        
+        // Отображение списка растений
+        function displayPlants(plants) {
+            const plantsList = document.getElementById('plants-list');
+            
+            if (plants.length === 0) {
+                plantsList.innerHTML = '<div style="padding: 20px; text-align: center; color: #666;">Растения не найдены</div>';
+                return;
+            }
+            
+            let html = '';
+            plants.forEach(plant => {
+                const statusColor = statusColors[plant.status_id] || '#ccc';
+                const statusName = statusNames[plant.status_id] || 'Неизвестный статус';
+                
+                html += `
+                    <div class="plant-item" 
+                         style="border-left-color: ${statusColor};"
+                         onclick="showPlantDetails(${plant.id})">
+                        <h3>${plant.ru_name}</h3>
+                        <div class="latin-name">${plant.latin_name}</div>
+                        <div class="status-badge" style="background-color: ${statusColor};">
+                            ${statusName}
+                        </div>
+                    </div>
+                `;
+            });
+            
+            plantsList.innerHTML = html;
+        }
+        
+        // Отображение ареалов на карте
+        function displayAreas(plants) {
+            areasLayer.clearLayers();
+            
+            plants.forEach(plant => {
+                if (plant.areas && plant.areas.length > 0) {
+                    const statusColor = statusColors[plant.status_id] || '#3388ff';
+                    
+                    plant.areas.forEach(area => {
+                        if (area.geom) {
+                            const geoJSON = JSON.parse(area.geom);
+                            
+                            const layer = L.geoJSON(geoJSON, {
+                                style: {
+                                    color: statusColor,
+                                    weight: 2,
+                                    opacity: 0.8,
+                                    fillOpacity: 0.3
+                                }
+                            });
+                            
+                            layer.bindPopup(`<b>${plant.ru_name}</b><br>${plant.latin_name}`);
+                            areasLayer.addLayer(layer);
+                        }
+                    });
+                }
+            });
+        }
+        
+        // Поиск растений
+        function searchPlants() {
+            const query = document.getElementById('search-input').value.toLowerCase().trim();
+            
+            if (query.length === 0) {
+                displayPlants(allPlants);
+                return;
+            }
+            
+            const filtered = allPlants.filter(plant => {
+                return plant.ru_name.toLowerCase().includes(query) || 
+                       plant.latin_name.toLowerCase().includes(query);
+            });
+            
+            displayPlants(filtered);
+        }
+        
+        // Показ деталей растения
+        function showPlantDetails(plantId) {
+            const plant = allPlants.find(p => p.id === parseInt(plantId));
+            
+            if (!plant) return;
+            
+            const statusColor = statusColors[plant.status_id] || '#ccc';
+            const statusName = statusNames[plant.status_id] || 'Неизвестный статус';
+            
+            const modalBody = document.getElementById('modal-body');
+            
+            modalBody.innerHTML = `
+                <img src="assets/images/placeholder.svg" alt="${plant.ru_name}" class="plant-image">
+                
+                <div class="plant-info">
+                    <h3>${plant.ru_name}</h3>
+                    <span class="latin-name">${plant.latin_name}</span>
+                    
+                    ${plant.family ? `<p><strong>Семейство:</strong> ${plant.family}</p>` : ''}
+                    
+                    <div class="plant-description">
+                        ${plant.description || 'Описание отсутствует'}
+                    </div>
+                    
+                    <div class="status-info">
+                        <div class="status-row">
+                            <span class="status-label">Статус:</span>
+                            <span style="color: ${statusColor}; font-weight: bold;">${statusName}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            document.getElementById('modal-title').textContent = plant.ru_name;
+            document.getElementById('modal-overlay').classList.add('active');
+        }
+        
+        // Закрытие модального окна
+        function closeModal(event) {
+            if (!event || event.target === document.getElementById('modal-overlay')) {
+                document.getElementById('modal-overlay').classList.remove('active');
+            }
+        }
+        
+        // Закрытие по Escape
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closeModal();
+            }
+        });
+    </script>
+</body>
+</html>
